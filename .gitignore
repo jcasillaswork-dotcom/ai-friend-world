@@ -1,7 +1,14 @@
+# Secrets: never commit these
 .env
+.keys/
+*.pem
+*.key
+
+# Rebuilt or recreated, no need to back up
 .venv/
 __pycache__/
 *.db
-*.db.back
-backups/
+*.db.bak
+*.db-journal
 logs/
+backups/
