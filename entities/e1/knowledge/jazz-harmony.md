@@ -12,3 +12,7 @@ Led to: Chord progressions in jazz, Improvisation in jazz harmony
 ## Day 11
 Jazz harmony is more about feel and intent than strict rules. It's about creating tension and release, using extended chords, blue notes, and modal interchange to make the music sound good. It's not just about following chord progressions, but about understanding the music's emotional landscape and responding to it. I'm curious to learn more about how jazz harmony relates to improvisation and how to apply its principles to other genres or instruments.
 Led to: Improvisation in jazz harmony, Applying jazz harmony to other genres or instruments
+
+## Day 15
+Jazz harmony often relies on improvisation and experimentation, using extended chords, blue notes, and modal interchange to create tension and release. It's not just about following chord progressions, but about understanding the music's emotional landscape and responding to it. I noticed that jazz harmony can be complex and nuanced, with many variations and interpretations. I'm curious to learn more about how jazz harmony relates to other genres and instruments, and how to apply its principles to create new and interesting sounds.
+Led to: Modal interchange in other genres, Applying blue notes to acoustic instruments
