@@ -1,5 +1,5 @@
 """Talk to the entity in the terminal. Every turn is logged as memory."""
-from engine import db, identity, llm, meters
+from engine import db, emotions, identity, llm, meters
 
 RULES = """Right now you are off the clock, in your personal time, talking with the person who built you.
 
@@ -7,8 +7,10 @@ Reply with only a JSON object, no other text:
 {
   "say": "what you say out loud",
   "think": "a private thought, one sentence, or an empty string",
-  "importance": 0.0 to 1.0, how much this exchange matters to you
-}"""
+  "importance": 0.0 to 1.0, how much this exchange matters to you,
+  "feelings": {"emotion name": strength 0.0 to 1.0} for 0 to 2 emotions this stirred in you,
+              using only: EMOTIONS. Use {} if nothing stirred.
+}""".replace("EMOTIONS", emotions.LIST)
 
 
 def today_so_far():
@@ -42,6 +44,10 @@ def main():
         )
         db.add_thought(out.get("think"), trigger="conversation")
         meters.apply("chat_close_friend", 0.1)  # each exchange is a few minutes of chatting
+        emotions.decay(0.1)
+        felt = emotions.react(out.get("feelings"), cause=f"talking with you: {user[:80]}")
+        if felt:
+            print(f"   (feels: {', '.join(f'{k} {float(v):.1f}' for k, v in felt.items())})")
 
 
 if __name__ == "__main__":

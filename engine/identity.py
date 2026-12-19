@@ -1,6 +1,6 @@
 """Reads the identity file and the current job, and builds the system prompt."""
 import re
-from engine import config, meters
+from engine import config, emotions, meters
 
 IDENTITY = config.ENTITY_DIR / "identity.md"
 JOB_POINTER = config.ENTITY_DIR / "job.md"
@@ -46,5 +46,7 @@ Your job is something you do. It is not who you are.
 </current_job>
 
 {meters.prompt_block()}
+
+{emotions.prompt_block()}
 
 {extra}"""

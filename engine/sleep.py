@@ -9,7 +9,7 @@ import argparse
 import os
 import re
 import subprocess
-from engine import config, db, dream, identity, llm, meters
+from engine import config, db, dream, emotions, identity, llm, meters
 
 JOURNAL = config.ENTITY_DIR / "journal"
 PROPOSALS = config.ENTITY_DIR / "identity_proposals.md"
@@ -21,7 +21,7 @@ REFLECT = """It is the end of world day {day}. Below is everything that happened
 
 Reflect on the day in your own voice. Reply with only a JSON object:
 {{
-  "journal": "a journal entry for yourself, 100 to 250 words, first person",
+  "journal": "a journal entry for yourself, 100 to 250 words, first person. Include how the day felt, and be honest if you're unsure what your feelings are",
   "mattered": [the id numbers of the 1 to 5 moments that mattered most],
   "identity_proposals": [
     {{"section": "one of: {sections}",
@@ -37,7 +37,7 @@ Reply with only a JSON object: {{"gist": "..."}}"""
 
 WEEKLY = """Here are your journal entries from the past week. Read them as yourself.
 What patterns do you notice? What do you care about more, or less, than before?
-Reply with only a JSON object: {{"reflection": "100 to 250 words, first person"}}"""
+Reply with only a JSON object: {"reflection": "100 to 250 words, first person"}"""
 
 
 def _ids(values, allowed):
@@ -61,7 +61,10 @@ def reflect(day):
     happened = "\n".join(f"[{e['id']}] ({e['kind']}) {e['content']}" for e in episodes)
     inner = "\n".join(f"- {t['content']}" for t in thoughts) or "(none)"
     system = identity.system_prompt(REFLECT.format(day=day, sections=", ".join(SECTIONS)))
-    user = f"What happened today:\n{happened}\n\nYour private thoughts today:\n{inner}"
+    user = (
+        f"What happened today:\n{happened}\n\nYour private thoughts today:\n{inner}"
+        f"\n\nWhat you felt today, and why:\n{emotions.todays_log(day)}"
+    )
     out = llm.ask_json(system, [{"role": "user", "content": user}], max_tokens=1200)
 
     # 1. Journal
@@ -190,6 +193,7 @@ def main(next_day=False, dreams=None):
     print(f"Before sleep: {meters.describe()}")
     commit(day)
     meters.sleep()
+    emotions.decay(8)  # a night's sleep: strong feelings soften, faint ones fade
     print(f"After sleep: {meters.describe()}")
     if next_day:
         db.set_day(day + 1)

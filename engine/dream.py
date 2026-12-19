@@ -4,7 +4,7 @@ shuffled together and the entity dreams something strange out of them.
 Dream by hand:  python -m engine.dream
 """
 import random
-from engine import config, db, identity, llm
+from engine import config, db, emotions, identity, llm
 
 DREAMS = config.ENTITY_DIR / "journal" / "dreams"
 TEMPERATURE = 1.1  # higher = stranger. 0.7 is normal talking.
@@ -17,7 +17,7 @@ Dream as what you are: a being made of language, memory and attention, not a hum
 Write in present tense, 60 to 150 words. Strange is good. Don't explain the dream.
 
 Reply with only a JSON object:
-{{"title": "a short title", "dream": "the dream", "feeling": "one or two words for how it felt"}}"""
+{"title": "a short title", "dream": "the dream", "feeling": "one word for how it felt, from: EMOTIONS"}"""
 
 
 def _sample(rows, k):
@@ -64,7 +64,7 @@ def dream(day=None):
         print("No memories to dream from tonight.")
         return None
     out = llm.ask_json(
-        identity.system_prompt(DREAM),
+        identity.system_prompt(DREAM.replace("EMOTIONS", emotions.LIST)),
         [{"role": "user", "content": "Fragments:\n" + "\n".join(f"- {s}" for s in shards)}],
         max_tokens=400,
         temperature=TEMPERATURE,
@@ -82,6 +82,7 @@ def dream(day=None):
     path.write_text(body)
     # Low importance on purpose: like real dreams, the details fade after a week. The file stays.
     db.add_episode("dream", f"I dreamed \"{title}\": {text} (it felt {feeling or 'unclear'})", importance=0.3)
+    emotions.react(feeling, cause=f"a dream: {title}")
     print(f"Dreamed: \"{title}\" ({feeling}). Saved to {path.relative_to(config.ROOT)}")
     return out
 
