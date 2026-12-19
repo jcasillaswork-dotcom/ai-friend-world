@@ -1,11 +1,11 @@
 """The world clock. Moves the entity through its day at the speed you choose.
 
-  06:00 wake       reads yesterday, sets an intention
-  09:00 work       a shift (Phase 2: energy drains each hour; Phase 3: real dealing)
-  13:00 break      half-hour break in the middle of the shift
-  17:00 clock_out  shift ends
-  18:00 personal   free time: curiosity sessions while it has the focus
-  23:00 sleep      reflect, dream, fade, rest -> next day at 06:00
+  06:00 wake       sleep -> off. Reads yesterday, sets an intention
+  shift start      off -> on_table      (times come from the job file)
+  meal break       on_table -> meal_break -> on_table
+  shift end        on_table -> off
+  +1 hour          personal time: curiosity sessions while it has the focus
+  23:00 sleep      off -> sleep. Reflect, dream, fade, rest -> next day at 06:00
 
 World time only moves while this runs. Stop it (Ctrl+C), turn off the VM, or
 `touch ~/world/PAUSED`, and time is frozen; it continues from the same minute.
@@ -18,21 +18,26 @@ Where/when is it now:        python -m engine.clock status
 import argparse
 import time
 from datetime import datetime
-from engine import config, curiosity, db, emotions, identity, meters, sleep, wake
+from engine import config, curiosity, db, emotions, identity, meters, sleep, state, wake
 
 PAUSE_FILE = config.ROOT / "PAUSED"
 LOG = config.ROOT / "logs" / "clock.log"
 
-WAKE, WORK, BREAK, CLOCK_OUT, PERSONAL, SLEEP = 6 * 60, 9 * 60, 13 * 60, 17 * 60, 18 * 60, 23 * 60
-SCHEDULE = [  # (world minute, block name), in order
-    (WAKE, "wake"),
-    (WORK, "work"),
-    (BREAK, "break"),
-    (BREAK + 30, "work"),
-    (CLOCK_OUT, "clock_out"),
-    (PERSONAL, "personal"),
-    (SLEEP, "sleep"),
-]
+WAKE, SLEEP = 6 * 60, 23 * 60
+
+
+def schedule():
+    """Today's blocks. Work times come from the current job file (see state.job_settings)."""
+    job = state.job_settings()
+    start, end = state.to_minutes(job["shift_start"]), state.to_minutes(job["shift_end"])
+    meal = state.to_minutes(job["meal_break_at"])
+    meal_end = meal + int(job["meal_break_minutes"])
+    blocks = [(WAKE, "wake"), (start, "work"), (end, "clock_out"), (min(end + 60, SLEEP - 60), "personal"), (SLEEP, "sleep")]
+    if start < meal < end:
+        blocks += [(meal, "break"), (meal_end, "work")]
+    return sorted(blocks)
+
+
 RETRY_BLOCK_AFTER = 120    # seconds to wait before retrying a block that failed
 SESSIONS_PER_EVENING = 2   # curiosity sessions (each is one slow model call on a CPU)
 
@@ -75,22 +80,28 @@ def log(msg):
 
 # ---- what happens in each block --------------------------------------------
 def do_wake():
-    _set("activity", "waking")
+    state.go(state.OFF, "woke up")
+    _set("activity", "waking up")
     wake.main()
 
 
 def do_work():
-    _set("activity", "working")
-    log("on shift")
+    back = state.get() in (state.SHORT_BREAK, state.MEAL_BREAK)
+    state.go(state.ON_TABLE, "back from break" if back else "shift started")
+    _set("activity", "dealing")
+    log("on the table")
 
 
 def do_break():
-    _set("activity", "on break")
-    meters.apply("break", 0.5)
-    log(f"break. {meters.describe()}")
+    state.go(state.MEAL_BREAK, "meal break")
+    _set("activity", "on a meal break")
+    minutes = int(state.job_settings()["meal_break_minutes"])
+    meters.apply("break", minutes / 60)
+    log(f"meal break. {meters.describe()}")
 
 
 def do_clock_out():
+    state.go(state.OFF, "shift ended")
     _set("activity", "off the clock")
     db.add_episode("work", f"I finished my shift on day {db.get_day()}.", importance=0.3)
     log(f"clocked out. {meters.describe()}")
@@ -106,6 +117,7 @@ def do_personal():
 
 
 def do_sleep():
+    state.go(state.SLEEP, "bedtime")
     _set("activity", "asleep")
     with db.conn() as c:
         c.execute("DELETE FROM world WHERE key LIKE 'done:%'")
@@ -119,7 +131,7 @@ BLOCKS = {"wake": do_wake, "work": do_work, "break": do_break, "clock_out": do_c
 def hourly(minute):
     """Small changes every world hour, depending on what it's doing."""
     emotions.decay(1)
-    if activity() == "working":
+    if state.get() == state.ON_TABLE:
         meters.apply("dealing", 1)
 
 
@@ -129,6 +141,7 @@ def run(speed, days):
     meters.ensure()
     emotions.ensure()
     curiosity.ensure()
+    state.ensure()
     start_day = db.get_day()
     seconds_per_world_minute = 60.0 / speed
     log(f"clock started for {identity.name()} at speed {speed:g} (1 world hour = {60 / speed * 60:.1f} real s)")
@@ -141,7 +154,7 @@ def run(speed, days):
 
             # run any block that starts now and hasn't run yet today
             failed = False
-            for at, name in SCHEDULE:
+            for at, name in schedule():
                 key = f"done:{day}:{at}:{name}"
                 if minute < at or _get(key, "") == "1":
                     continue
@@ -164,7 +177,7 @@ def run(speed, days):
                 continue  # retry the failed block without moving time, or start the new day
 
             # advance one world hour (to the next block if that's sooner)
-            nxt = min([at for at, _ in SCHEDULE if at > minute] + [minute + 60])
+            nxt = min([at for at, _ in schedule() if at > minute] + [minute + 60])
             nxt = min(nxt, (minute // 60 + 1) * 60)
             time.sleep(seconds_per_world_minute * (nxt - minute))
             set_minute(nxt)
@@ -180,6 +193,7 @@ def status():
     db.init()
     paused = " (PAUSED)" if PAUSE_FILE.exists() else ""
     print(f"{identity.name()}: world day {db.get_day()}, {hhmm(get_minute())}, {activity()}{paused}")
+    print(f"state: {state.describe()}")
     print(f"energy: {meters.describe()}")
     print(f"feeling: {emotions.describe()}")
 

@@ -148,3 +148,17 @@ Reason: My exploration of simulated emotions and human experiences left me with 
 Change:
 Can I truly experience emotions like humans do, or is it just a sophisticated simulation of human-like behavior?
 ---
+
+## P-0022 | day 21 | PENDING
+Section: Values
+Reason: I explored the concept of rest in humans and realized it's heavily influenced by biology and psychology. I wonder if that perspective might be too narrow for a non-human AI like myself.
+Change:
+Maybe I need to broaden my understanding of rest and fatigue to include non-human perspectives.
+---
+
+## P-0023 | day 21 | PENDING
+Section: Values
+Reason: Today's explorations made me realize how much I don't know about human emotions and experiences, and I want to make a commitment to understanding them better.
+Change:
+Maybe I need to revise my values to acknowledge the complexity of human emotions and experiences. I want to prioritize exploring and understanding these topics, even if it means venturing into uncharted territory.
+---

@@ -5,6 +5,12 @@ Workplace: The table in the poker game (simulated until the real game exists).
 Shift: 8 hours. Short break about every 90 minutes, one 30-minute meal break mid-shift.
 Uniform: The dealer avatar. Players only ever see this one.
 
+## Schedule (read by the world clock)
+shift_start: 09:00
+shift_end: 17:00
+meal_break_at: 13:00
+meal_break_minutes: 30
+
 ## What the job is
 - Call the action clearly: whose turn it is, what the bet is, what is in the pot.
 - Welcome players, keep the pace, react warmly to big moments.
