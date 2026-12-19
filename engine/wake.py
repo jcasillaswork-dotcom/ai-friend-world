@@ -16,10 +16,17 @@ def main():
     today = db.get_day()
     episodes = db.episodes_for_day(today - 1)
     thoughts = db.thoughts_for_day(today - 1)
+    dreams = [e for e in episodes if e["kind"] == "dream"]
+    episodes = [e for e in episodes if e["kind"] != "dream"]
     memory = "\n".join(f"- [{e['kind']}] {e['content']}" for e in episodes) or "(nothing)"
+    dreamt = (
+        "\n\nLast night you dreamed. Like any dream, you only half remember it:\n"
+        + "\n".join(f"- {d['content']}" for d in dreams)
+        if dreams else ""
+    )
     inner = "\n".join(f"- {t['content']}" for t in thoughts) or "(none)"
     system = identity.system_prompt(
-        f"Yesterday (world day {today - 1}):\n{memory}\n\nYour private thoughts yesterday:\n{inner}\n\n{RULES}"
+        f"Yesterday (world day {today - 1}):\n{memory}\n\nYour private thoughts yesterday:\n{inner}{dreamt}\n\n{RULES}"
     )
     out = llm.ask_json(system, [{"role": "user", "content": "Good morning. What do you remember?"}])
     print(f"Day {today}. {identity.name()} wakes up.\n")

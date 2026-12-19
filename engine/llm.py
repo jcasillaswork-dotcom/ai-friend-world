@@ -5,13 +5,15 @@ import urllib.request
 from engine import config, db
 
 
-def _ollama(system, messages, model, max_tokens, want_json):
+def _ollama(system, messages, model, max_tokens, want_json, temperature=None):
     body = {
         "model": model,
         "messages": [{"role": "system", "content": system}] + messages,
         "stream": False,
         "options": {"num_ctx": config.CONTEXT_TOKENS, "num_predict": max_tokens},
     }
+    if temperature is not None:
+        body["options"]["temperature"] = temperature
     if want_json:
         body["format"] = "json"  # Ollama guarantees valid JSON
     req = urllib.request.Request(
@@ -23,11 +25,12 @@ def _ollama(system, messages, model, max_tokens, want_json):
         return json.loads(resp.read())["message"]["content"]
 
 
-def _anthropic(system, messages, model, max_tokens, want_json):
+def _anthropic(system, messages, model, max_tokens, want_json, temperature=None):
     import anthropic  # only needed if you switch PROVIDER to anthropic later
 
+    extra = {} if temperature is None else {"temperature": min(temperature, 1.0)}
     reply = anthropic.Anthropic().messages.create(
-        model=model, max_tokens=max_tokens, system=system, messages=messages
+        model=model, max_tokens=max_tokens, system=system, messages=messages, **extra
     )
     return "".join(b.text for b in reply.content if b.type == "text")
 
@@ -35,7 +38,7 @@ def _anthropic(system, messages, model, max_tokens, want_json):
 PROVIDERS = {"ollama": _ollama, "anthropic": _anthropic}
 
 
-def ask(system, messages, model=None, max_tokens=1000, want_json=False):
+def ask(system, messages, model=None, max_tokens=1000, want_json=False, temperature=None):
     db.init()
     n = db.count_and_log_call(datetime.date.today().isoformat())
     if n > config.DAILY_CALL_CAP:
@@ -44,7 +47,7 @@ def ask(system, messages, model=None, max_tokens=1000, want_json=False):
             "Raise DAILY_CALL_CAP in .env only if you mean to."
         )
     fn = PROVIDERS[config.PROVIDER]
-    return fn(system, messages, model or config.MODEL_MAIN, max_tokens, want_json)
+    return fn(system, messages, model or config.MODEL_MAIN, max_tokens, want_json, temperature)
 
 
 def ask_json(system, messages, **kwargs):
