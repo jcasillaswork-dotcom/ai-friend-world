@@ -1,0 +1,195 @@
+"""Nightly sleep: reflect on the day, keep what mattered, let old details fade,
+and propose (never apply) identity changes.
+
+Run by hand:      python -m engine.sleep
+Then next day:    python -m engine.sleep --next-day
+"""
+import argparse
+import re
+import subprocess
+from engine import config, db, identity, llm
+
+JOURNAL = config.ENTITY_DIR / "journal"
+PROPOSALS = config.ENTITY_DIR / "identity_proposals.md"
+SECTIONS = ["Voice", "Values", "Current interests", "Relationships", "Open questions"]
+FADE_AFTER_DAYS = 7
+FADE_BELOW = 0.4
+
+REFLECT = """It is the end of world day {day}. Below is everything that happened today and everything you privately thought.
+
+Reflect on the day in your own voice. Reply with only a JSON object:
+{{
+  "journal": "a journal entry for yourself, 100 to 250 words, first person",
+  "mattered": [the id numbers of the 1 to 5 moments that mattered most],
+  "identity_proposals": [
+    {{"section": "one of: {sections}",
+      "change": "the full new text you want for that section",
+      "reason": "why, in one sentence"}}
+  ],
+  "dream": "optional: a strange short piece that mixes up today's memories, or an empty string"
+}}
+Only propose identity changes if something really shifted today. An empty list [] is normal."""
+
+GIST = """These are small, unimportant memories from world day {day}, which you are now forgetting.
+Write what is worth keeping as a single short paragraph in first person, 1 to 3 sentences.
+Reply with only a JSON object: {{"gist": "..."}}"""
+
+WEEKLY = """Here are your journal entries from the past week. Read them as yourself.
+What patterns do you notice? What do you care about more, or less, than before?
+Reply with only a JSON object: {{"reflection": "100 to 250 words, first person"}}"""
+
+
+def _ids(values, allowed):
+    out = []
+    for v in values if isinstance(values, list) else []:
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            continue
+        if v in allowed:
+            out.append(v)
+    return out
+
+
+def reflect(day):
+    episodes = db.episodes_for_day(day)
+    thoughts = db.thoughts_for_day(day)
+    if not episodes:
+        print(f"Nothing happened on day {day}. Sleeping without a journal entry.")
+        return None
+    happened = "\n".join(f"[{e['id']}] ({e['kind']}) {e['content']}" for e in episodes)
+    inner = "\n".join(f"- {t['content']}" for t in thoughts) or "(none)"
+    system = identity.system_prompt(REFLECT.format(day=day, sections=", ".join(SECTIONS)))
+    user = f"What happened today:\n{happened}\n\nYour private thoughts today:\n{inner}"
+    out = llm.ask_json(system, [{"role": "user", "content": user}], max_tokens=1200)
+
+    # 1. Journal
+    JOURNAL.mkdir(parents=True, exist_ok=True)
+    text = f"# Day {day}\n\n{str(out.get('journal', '')).strip()}\n"
+    if str(out.get("dream", "")).strip():
+        text += f"\n## Dream\n\n{str(out['dream']).strip()}\n"
+    path = JOURNAL / f"day-{day:04d}.md"
+    path.write_text(text)
+    print(f"Journal written: {path.relative_to(config.ROOT)}")
+
+    # 2. What mattered
+    mattered = _ids(out.get("mattered"), {e["id"] for e in episodes})
+    if mattered:
+        with db.conn() as c:
+            c.executemany(
+                "UPDATE episodes SET importance = max(importance, 0.9) WHERE id=?",
+                [(i,) for i in mattered],
+            )
+    print(f"Marked as important: {mattered or 'nothing'}")
+
+    # 3. Identity proposals (saved for you to review, never applied here)
+    proposals = out.get("identity_proposals") or []
+    saved = save_proposals(day, proposals if isinstance(proposals, list) else [])
+    print(f"Identity proposals: {saved}")
+    return out
+
+
+def save_proposals(day, proposals):
+    existing = PROPOSALS.read_text() if PROPOSALS.exists() else "# Identity proposals\n\nReview with: python -m engine.review_identity\n"
+    n = len(re.findall(r"^## P-\d+", existing, re.M))
+    saved = 0
+    for p in proposals:
+        if not isinstance(p, dict):
+            continue
+        section = str(p.get("section", "")).strip()
+        change = str(p.get("change", "")).strip()
+        if section not in SECTIONS or not change:
+            continue
+        if f"Section: {section}\n" in existing and f"Change:\n{change}\n---" in existing:
+            continue  # already proposed before
+        n += 1
+        saved += 1
+        existing += (
+            f"\n## P-{n:04d} | day {day} | PENDING\n"
+            f"Section: {section}\n"
+            f"Reason: {str(p.get('reason', '')).strip()}\n"
+            f"Change:\n{change}\n"
+            f"---\n"
+        )
+    PROPOSALS.write_text(existing)
+    return saved
+
+
+def fade(day):
+    """Old, unimportant details become one short gist per day. Meaning stays."""
+    cutoff = day - FADE_AFTER_DAYS
+    with db.conn() as c:
+        days = [r[0] for r in c.execute(
+            "SELECT DISTINCT world_day FROM episodes "
+            "WHERE world_day <= ? AND importance < ? AND kind != 'faded' ORDER BY world_day",
+            (cutoff, FADE_BELOW),
+        )]
+    for d in days:
+        with db.conn() as c:
+            rows = c.execute(
+                "SELECT id, kind, content FROM episodes "
+                "WHERE world_day=? AND importance < ? AND kind != 'faded'",
+                (d, FADE_BELOW),
+            ).fetchall()
+        memories = "\n".join(f"- ({r['kind']}) {r['content']}" for r in rows)
+        out = llm.ask_json(
+            identity.system_prompt(GIST.format(day=d)),
+            [{"role": "user", "content": memories}],
+            max_tokens=300,
+        )
+        gist = str(out.get("gist", "")).strip()
+        if not gist:
+            continue
+        with db.conn() as c:
+            c.execute(
+                "INSERT INTO episodes(world_day, kind, who, content, importance) VALUES (?,?,?,?,?)",
+                (d, "faded", None, gist, 0.5),
+            )
+            c.executemany("DELETE FROM episodes WHERE id=?", [(r["id"],) for r in rows])
+        print(f"Day {d}: {len(rows)} small memories faded into one gist.")
+
+
+def weekly(day):
+    if day % 7 != 0:
+        return
+    entries = []
+    for d in range(day - 6, day + 1):
+        p = JOURNAL / f"day-{d:04d}.md"
+        if p.exists():
+            entries.append(p.read_text())
+    if not entries:
+        return
+    out = llm.ask_json(
+        identity.system_prompt(WEEKLY),
+        [{"role": "user", "content": "\n\n".join(entries)}],
+        max_tokens=800,
+    )
+    path = JOURNAL / f"week-{day // 7:03d}.md"
+    path.write_text(f"# Week {day // 7} (days {day - 6} to {day})\n\n{str(out.get('reflection', '')).strip()}\n")
+    print(f"Weekly reflection written: {path.relative_to(config.ROOT)}")
+
+
+def commit(day):
+    git = ["git", "-C", str(config.ROOT)]
+    subprocess.run(git + ["add", str(JOURNAL), str(PROPOSALS)], capture_output=True)
+    subprocess.run(git + ["commit", "-q", "-m", f"Day {day} sleep"], capture_output=True)
+
+
+def main(next_day=False):
+    db.init()
+    day = db.get_day()
+    print(f"{identity.name()} is going to sleep. World day {day}.\n")
+    reflect(day)
+    fade(day)
+    weekly(day)
+    db.add_episode("sleep", f"I went to sleep at the end of day {day}.", importance=0.2)
+    commit(day)
+    if next_day:
+        db.set_day(day + 1)
+        print(f"\nIt is now world day {day + 1}.")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--next-day", action="store_true", help="move to the next world day after sleeping")
+    main(ap.parse_args().next_day)
