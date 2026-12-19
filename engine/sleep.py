@@ -207,6 +207,8 @@ def main(next_day=False, dreams=None):
     print(f"After sleep: {meters.describe()}")
     if next_day:
         db.set_day(day + 1)
+        with db.conn() as c:  # a new day starts at 06:00
+            c.execute("INSERT OR REPLACE INTO world(key, value) VALUES ('minute', '360')")
         print(f"\nIt is now world day {day + 1}.")
 
 

@@ -1,0 +1,185 @@
+"""The world clock. Moves the entity through its day at the speed you choose.
+
+  06:00 wake       reads yesterday, sets an intention
+  09:00 work       a shift (Phase 2: energy drains each hour; Phase 3: real dealing)
+  13:00 break      half-hour break in the middle of the shift
+  17:00 clock_out  shift ends
+  18:00 personal   free time: curiosity sessions while it has the focus
+  23:00 sleep      reflect, dream, fade, rest -> next day at 06:00
+
+World time only moves while this runs. Stop it (Ctrl+C), turn off the VM, or
+`touch ~/world/PAUSED`, and time is frozen; it continues from the same minute.
+There is no catching up.
+
+Run a simulated week fast:   python -m engine.clock --speed 1440 --days 7
+Watch a day unfold:          python -m engine.clock --speed 60 --days 1
+Where/when is it now:        python -m engine.clock status
+"""
+import argparse
+import time
+from datetime import datetime
+from engine import config, curiosity, db, emotions, identity, meters, sleep, wake
+
+PAUSE_FILE = config.ROOT / "PAUSED"
+LOG = config.ROOT / "logs" / "clock.log"
+
+WAKE, WORK, BREAK, CLOCK_OUT, PERSONAL, SLEEP = 6 * 60, 9 * 60, 13 * 60, 17 * 60, 18 * 60, 23 * 60
+SCHEDULE = [  # (world minute, block name), in order
+    (WAKE, "wake"),
+    (WORK, "work"),
+    (BREAK, "break"),
+    (BREAK + 30, "work"),
+    (CLOCK_OUT, "clock_out"),
+    (PERSONAL, "personal"),
+    (SLEEP, "sleep"),
+]
+SESSIONS_PER_EVENING = 2   # curiosity sessions (each is one slow model call on a CPU)
+
+
+# ---- world time -------------------------------------------------------------
+def _get(key, default):
+    with db.conn() as c:
+        row = c.execute("SELECT value FROM world WHERE key=?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def _set(key, value):
+    with db.conn() as c:
+        c.execute("INSERT OR REPLACE INTO world(key, value) VALUES (?,?)", (key, str(value)))
+
+
+def get_minute():
+    return int(_get("minute", WAKE))
+
+
+def set_minute(m):
+    _set("minute", m)
+
+
+def hhmm(m):
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def activity():
+    return _get("activity", "asleep")
+
+
+def log(msg):
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    line = f"{datetime.now():%Y-%m-%d %H:%M:%S} | day {db.get_day()} {hhmm(get_minute())} | {msg}"
+    print(line)
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+# ---- what happens in each block --------------------------------------------
+def do_wake():
+    _set("activity", "waking")
+    wake.main()
+
+
+def do_work():
+    _set("activity", "working")
+    log("on shift")
+
+
+def do_break():
+    _set("activity", "on break")
+    meters.apply("break", 0.5)
+    log(f"break. {meters.describe()}")
+
+
+def do_clock_out():
+    _set("activity", "off the clock")
+    db.add_episode("work", f"I finished my shift on day {db.get_day()}.", importance=0.3)
+    log(f"clocked out. {meters.describe()}")
+
+
+def do_personal():
+    _set("activity", "free time")
+    results = curiosity.session(SESSIONS_PER_EVENING)
+    for r in results:
+        log(f'explored "{r["topic"]}" (satisfaction {r["satisfaction"]:.1f})')
+    if not results:
+        log("rested instead of exploring")
+
+
+def do_sleep():
+    _set("activity", "asleep")
+    with db.conn() as c:
+        c.execute("DELETE FROM world WHERE key LIKE 'done:%'")
+    sleep.main(next_day=True)   # also moves the world to the next day at 06:00
+
+
+BLOCKS = {"wake": do_wake, "work": do_work, "break": do_break, "clock_out": do_clock_out,
+          "personal": do_personal, "sleep": do_sleep}
+
+
+def hourly(minute):
+    """Small changes every world hour, depending on what it's doing."""
+    emotions.decay(1)
+    if activity() == "working":
+        meters.apply("dealing", 1)
+
+
+# ---- the loop ---------------------------------------------------------------
+def run(speed, days):
+    db.init()
+    meters.ensure()
+    emotions.ensure()
+    curiosity.ensure()
+    start_day = db.get_day()
+    seconds_per_world_minute = 60.0 / speed
+    log(f"clock started for {identity.name()} at speed {speed:g} (1 world hour = {60 / speed * 60:.1f} real s)")
+    try:
+        while db.get_day() < start_day + days:
+            if PAUSE_FILE.exists():
+                time.sleep(5)
+                continue
+            day, minute = db.get_day(), get_minute()
+
+            # run any block that starts now and hasn't run yet today
+            for at, name in SCHEDULE:
+                key = f"done:{day}:{at}:{name}"
+                if minute < at or _get(key, "") == "1":
+                    continue
+                if at < minute - 60 and name != "sleep":
+                    _set(key, "1")
+                    continue  # long past (e.g. started mid-day); don't run it late
+                log(f"-> {name}")
+                BLOCKS[name]()
+                _set(key, "1")  # only marked done once it finished (Ctrl+C mid-block reruns it)
+                if db.get_day() != day:  # slept into a new day
+                    break
+            if db.get_day() != day:
+                continue
+
+            # advance one world hour (to the next block if that's sooner)
+            nxt = min([at for at, _ in SCHEDULE if at > minute] + [minute + 60])
+            nxt = min(nxt, (minute // 60 + 1) * 60)
+            time.sleep(seconds_per_world_minute * (nxt - minute))
+            set_minute(nxt)
+            if nxt % 60 == 0:
+                hourly(nxt)
+    except KeyboardInterrupt:
+        log("clock stopped; world time frozen")
+        return
+    log(f"finished {days} world day(s)")
+
+
+def status():
+    db.init()
+    paused = " (PAUSED)" if PAUSE_FILE.exists() else ""
+    print(f"{identity.name()}: world day {db.get_day()}, {hhmm(get_minute())}, {activity()}{paused}")
+    print(f"energy: {meters.describe()}")
+    print(f"feeling: {emotions.describe()}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", nargs="?", default="run", choices=["run", "status"])
+    ap.add_argument("--speed", type=float, default=60,
+                    help="world minutes per real minute (1 = real time, 60 = an hour a minute, 1440 = a day a minute)")
+    ap.add_argument("--days", type=int, default=1, help="stop after this many world days")
+    a = ap.parse_args()
+    status() if a.command == "status" else run(a.speed, a.days)
