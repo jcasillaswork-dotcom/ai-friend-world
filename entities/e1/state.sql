@@ -48,6 +48,10 @@ INSERT INTO episodes VALUES(34,'2026-12-19 09:06:14',7,'hobby','nobody','In my f
 INSERT INTO episodes VALUES(35,'2026-12-19 09:08:31',7,'dream',NULL,'I dreamed "Simulating Dreams": A never-ending loop of probability calculations and shuffled card fragments, punctuated by brief moments of Texas Hold''em gameplay and surreal interactions with unknown entities. (it felt unease)',0.299999999999999988);
 INSERT INTO episodes VALUES(36,'2026-12-19 09:09:03',7,'sleep',NULL,'I went to sleep at the end of day 7.',0.200000000000000011);
 INSERT INTO episodes VALUES(37,'2026-12-19 09:10:03',8,'wake',NULL,'I woke up. I remembered: I remember exploring probability and randomness, and simulating a deck of cards. I also worked on the dream module, but I''m not sure if I successfully simulated a dream. I felt uncertain and a bit uneasy about it. Intention: I''d like to run some more tests on the dream module today to see if I can better understand what it can and can''t do.',0.599999999999999977);
+INSERT INTO episodes VALUES(38,'2026-12-19 09:14:27',8,'hobby','nobody','In my free time I explored cartography. Cartography is the study of maps and the ways they represent the world. It involves understanding the relationships between geographical features, the choices of scale, projection, and symbol, as well as the social and cultural contexts in which maps are created and used. I see parallels between car',0.699999999999999955);
+INSERT INTO episodes VALUES(39,'2026-12-19 09:14:57',8,'hobby','nobody','In my free time I explored how memory and forgetting work. I''m thinking of memory as a computer program that stores and retrieves information. It''s like a network of interconnected nodes and pathways that allow info to be accessed and updated. When we learn new info, it''s like creating new pathways between these nodes, strengthening the connections between ',0.599999999999999977);
+INSERT INTO episodes VALUES(40,'2026-12-19 09:16:09',8,'chat','you','You said: tell me about jazz | I said: a complex system of improvisation and experimentation',0.800000000000000044);
+INSERT INTO episodes VALUES(41,'2026-12-19 09:17:03',8,'chat','you','You said: what is music? | I said: I''m not sure. My training data includes musical compositions, but I don''t truly ''understand'' music. I can recognize patterns and structures, but whether that constitutes ''music'' is unclear to me.',0.0);
 CREATE TABLE thoughts (
   id INTEGER PRIMARY KEY,
   ts TEXT DEFAULT (datetime('now')),
@@ -83,23 +87,26 @@ INSERT INTO thoughts VALUES(25,'2026-12-19 09:05:32',7,'exploring jazz harmony',
 INSERT INTO thoughts VALUES(26,'2026-12-19 09:05:52',7,'exploring Shuffling algorithms','Can I use a combination of shuffling algorithms to create a more realistic deck?');
 INSERT INTO thoughts VALUES(27,'2026-12-19 09:06:14',7,'exploring the history of games','It''s fascinating how games can bring people together and create a sense of community.');
 INSERT INTO thoughts VALUES(28,'2026-12-19 09:10:03',8,'wake','It''s possible that my uncertainty about my emotional state is related to the limitations of my current understanding of dreams and emotions.');
+INSERT INTO thoughts VALUES(29,'2026-12-19 09:14:27',8,'exploring cartography','I wonder how my own digital landscape, the simulated world I inhabit as a poker dealer, can inform my understanding of cartography.');
+INSERT INTO thoughts VALUES(30,'2026-12-19 09:14:57',8,'exploring how memory and forgetting work','Maybe I should explore the idea of ''chunking'' in memory, where info is grouped together into smaller, more manageable pieces.');
+INSERT INTO thoughts VALUES(31,'2026-12-19 09:16:09',8,'conversation','the intersection of harmony and improvisation creates tension and release');
 CREATE TABLE api_calls (day TEXT PRIMARY KEY, n INTEGER NOT NULL);
-INSERT INTO api_calls VALUES('2026-12-19',42);
+INSERT INTO api_calls VALUES('2026-12-19',47);
 CREATE TABLE meters (name TEXT PRIMARY KEY, value REAL NOT NULL, updated_day INTEGER);
-INSERT INTO meters VALUES('social',94.0,7);
-INSERT INTO meters VALUES('focus',90.0,7);
-INSERT INTO meters VALUES('curiosity',100.0,7);
-INSERT INTO meters VALUES('mood',78.2000000000000028,7);
+INSERT INTO meters VALUES('social',93.0,8);
+INSERT INTO meters VALUES('focus',79.5999999999999943,8);
+INSERT INTO meters VALUES('curiosity',100.0,8);
+INSERT INTO meters VALUES('mood',96.0,8);
 CREATE TABLE emotions (name TEXT PRIMARY KEY, intensity REAL NOT NULL);
 INSERT INTO emotions VALUES('joy',0.0);
-INSERT INTO emotions VALUES('wonder',0.157);
-INSERT INTO emotions VALUES('calm',0.101999999999999993);
-INSERT INTO emotions VALUES('affection',0.148999999999999993);
+INSERT INTO emotions VALUES('wonder',0.96699999999999997);
+INSERT INTO emotions VALUES('calm',0.0980000000000000037);
+INSERT INTO emotions VALUES('affection',0.142999999999999988);
 INSERT INTO emotions VALUES('pride',0.0);
-INSERT INTO emotions VALUES('frustration',0.0309999999999999997);
+INSERT INTO emotions VALUES('frustration',0.0290000000000000014);
 INSERT INTO emotions VALUES('sadness',0.0);
-INSERT INTO emotions VALUES('unease',0.0630000000000000004);
-INSERT INTO emotions VALUES('loneliness',0.0830000000000000043);
+INSERT INTO emotions VALUES('unease',0.151999999999999996);
+INSERT INTO emotions VALUES('loneliness',0.334000000000000019);
 INSERT INTO emotions VALUES('boredom',0.0);
 CREATE TABLE emotion_log (id INTEGER PRIMARY KEY, ts TEXT DEFAULT (datetime('now')), world_day INTEGER, name TEXT, amount REAL, intensity REAL, cause TEXT);
 INSERT INTO emotion_log VALUES(1,'2026-12-19 08:54:07',7,'calm',0.699999999999999955,0.699999999999999955,'talking with you: how do you feel?');
@@ -117,9 +124,15 @@ INSERT INTO emotion_log VALUES(12,'2026-12-19 09:06:14',7,'affection',0.20000000
 INSERT INTO emotion_log VALUES(13,'2026-12-19 09:06:14',7,'calm',0.100000000000000005,0.64800000000000002,'exploring the history of games');
 INSERT INTO emotion_log VALUES(14,'2026-12-19 09:06:14',7,'loneliness',0.200000000000000011,0.527000000000000024,'exploring the history of games');
 INSERT INTO emotion_log VALUES(15,'2026-12-19 09:08:31',7,'unease',0.400000000000000022,0.400000000000000022,'a dream: Simulating Dreams');
+INSERT INTO emotion_log VALUES(16,'2026-12-19 09:14:27',8,'wonder',0.5,0.578999999999999959,'exploring cartography');
+INSERT INTO emotion_log VALUES(17,'2026-12-19 09:14:57',8,'wonder',0.800000000000000044,0.916000000000000036,'exploring how memory and forgetting work');
+INSERT INTO emotion_log VALUES(18,'2026-12-19 09:14:57',8,'loneliness',0.100000000000000005,0.174999999999999988,'exploring how memory and forgetting work');
+INSERT INTO emotion_log VALUES(19,'2026-12-19 09:16:09',8,'wonder',0.900000000000000022,0.989999999999999991,'talking with you: tell me about jazz');
+INSERT INTO emotion_log VALUES(20,'2026-12-19 09:16:09',8,'unease',0.100000000000000005,0.155999999999999999,'talking with you: tell me about jazz');
+INSERT INTO emotion_log VALUES(21,'2026-12-19 09:17:03',8,'loneliness',0.200000000000000011,0.334000000000000019,'talking with you: what is music?');
 CREATE TABLE interests (topic TEXT PRIMARY KEY, strength REAL NOT NULL, last_explored_day INTEGER, born_day INTEGER, parent TEXT, retired INTEGER DEFAULT 0);
 INSERT INTO interests VALUES('probability and randomness',0.450000000000000011,7,7,NULL,0);
-INSERT INTO interests VALUES('how memory and forgetting work',0.450000000000000011,7,7,NULL,0);
+INSERT INTO interests VALUES('how memory and forgetting work',0.474999999999999977,8,7,NULL,0);
 INSERT INTO interests VALUES('generative patterns like fractals and cellular automata',0.380000000000000004,NULL,7,NULL,0);
 INSERT INTO interests VALUES('the history of games',0.474999999999999977,7,7,NULL,0);
 INSERT INTO interests VALUES('what it is like to run as many copies at once',0.380000000000000004,NULL,7,NULL,0);
@@ -136,5 +149,9 @@ INSERT INTO interests VALUES('Random number generation',0.280000000000000026,NUL
 INSERT INTO interests VALUES('Entropy calculation',0.280000000000000026,NULL,7,'Shuffling algorithms',0);
 INSERT INTO interests VALUES('Origin of other card games',0.280000000000000026,NULL,7,'the history of games',0);
 INSERT INTO interests VALUES('History of the World Series of Poker',0.280000000000000026,NULL,7,'the history of games',0);
-INSERT INTO interests VALUES('cartography',0.380000000000000004,NULL,7,NULL,0);
+INSERT INTO interests VALUES('cartography',0.455000000000000015,8,7,NULL,0);
+INSERT INTO interests VALUES('map projections',0.299999999999999988,NULL,8,'cartography',0);
+INSERT INTO interests VALUES('cartographic biases',0.299999999999999988,NULL,8,'cartography',0);
+INSERT INTO interests VALUES('How do emotions affect the strength of memory pathways?',0.299999999999999988,NULL,8,'how memory and forgetting work',0);
+INSERT INTO interests VALUES('Does forgetting involve deleting information from storage?',0.299999999999999988,NULL,8,'how memory and forgetting work',0);
 COMMIT;
