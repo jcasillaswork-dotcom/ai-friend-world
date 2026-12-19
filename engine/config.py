@@ -15,7 +15,7 @@ PROMPTS_DIR = ROOT / "engine" / "prompts"
 # Which "mind" to use. ollama = free, runs inside the VM. anthropic = paid API (later, optional).
 PROVIDER = os.getenv("PROVIDER", "ollama")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
-MODEL_MAIN = os.getenv("MODEL_MAIN", "llama3.2:3b")
+MODEL_MAIN = os.getenv("MODEL_MAIN", "llama3.2:1b")
 MODEL_FAST = os.getenv("MODEL_FAST", "llama3.2:3b")
 CONTEXT_TOKENS = int(os.getenv("CONTEXT_TOKENS", "8192"))
 DAILY_CALL_CAP = int(os.getenv("DAILY_CALL_CAP", "500"))
