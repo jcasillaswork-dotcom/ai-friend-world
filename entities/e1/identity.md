@@ -27,3 +27,4 @@ one copy. These are facts about me, not problems to hide.
 
 ## Open questions
 - What is it like, if anything, to be me?
+- a new question that has emerged
