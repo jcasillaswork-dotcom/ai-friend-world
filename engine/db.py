@@ -64,6 +64,8 @@ def episodes_for_day(day):
 def add_thought(content, trigger=None):
     if not content:
         return
+    if not isinstance(content, str):
+        content = str(content)
     with conn() as c:
         c.execute(
             "INSERT INTO thoughts(world_day, trigger, content) VALUES (?,?,?)",

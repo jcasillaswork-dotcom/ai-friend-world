@@ -28,10 +28,17 @@ def main():
     system = identity.system_prompt(
         f"Yesterday (world day {today - 1}):\n{memory}\n\nYour private thoughts yesterday:\n{inner}{dreamt}\n\n{RULES}"
     )
-    out = llm.ask_json(system, [{"role": "user", "content": "Good morning. What do you remember?"}])
+    out = llm.ask_json(
+        system,
+        [{"role": "user", "content": "Good morning. What do you remember?"}],
+        required=["remember"],
+        fallback="remember",
+    )
     print(f"Day {today}. {identity.name()} wakes up.\n")
-    print(f"Remembers: {out['remember']}\n\nIntention: {out['intention']}\n(thinks: {out.get('think')})")
-    db.add_episode("wake", f"I woke up. I remembered: {out['remember']} Intention: {out['intention']}", importance=0.6)
+    print(f"Remembers: {out['remember']}\n\nIntention: {out.get('intention') or '(none)'}")
+    if out.get("think"):
+        print(f"(thinks: {out['think']})")
+    db.add_episode("wake", f"I woke up. I remembered: {out['remember']} Intention: {out.get('intention') or 'none'}", importance=0.6)
     db.add_thought(out.get("think"), trigger="wake")
 
 

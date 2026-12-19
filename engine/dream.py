@@ -68,6 +68,8 @@ def dream(day=None):
         [{"role": "user", "content": "Fragments:\n" + "\n".join(f"- {s}" for s in shards)}],
         max_tokens=400,
         temperature=TEMPERATURE,
+        required=["dream"],
+        fallback="dream",
     )
     text = str(out.get("dream", "")).strip()
     if not text:

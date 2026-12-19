@@ -65,7 +65,10 @@ def reflect(day):
         f"What happened today:\n{happened}\n\nYour private thoughts today:\n{inner}"
         f"\n\nWhat you felt today, and why:\n{emotions.todays_log(day)}"
     )
-    out = llm.ask_json(system, [{"role": "user", "content": user}], max_tokens=1200)
+    out = llm.ask_json(
+        system, [{"role": "user", "content": user}], max_tokens=1200,
+        required=["journal"], fallback="journal",
+    )
 
     # 1. Journal
     JOURNAL.mkdir(parents=True, exist_ok=True)
@@ -138,6 +141,8 @@ def fade(day):
             identity.system_prompt(GIST.format(day=d)),
             [{"role": "user", "content": memories}],
             max_tokens=300,
+            required=["gist"],
+            fallback="gist",
         )
         gist = str(out.get("gist", "")).strip()
         if not gist:
@@ -165,6 +170,8 @@ def weekly(day):
         identity.system_prompt(WEEKLY),
         [{"role": "user", "content": "\n\n".join(entries)}],
         max_tokens=800,
+        required=["reflection"],
+        fallback="reflection",
     )
     path = JOURNAL / f"week-{day // 7:03d}.md"
     path.write_text(f"# Week {day // 7} (days {day - 6} to {day})\n\n{str(out.get('reflection', '')).strip()}\n")

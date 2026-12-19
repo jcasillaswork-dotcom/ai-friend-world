@@ -13,6 +13,13 @@ Reply with only a JSON object, no other text:
 }""".replace("EMOTIONS", emotions.LIST)
 
 
+def _num(value, default):
+    try:
+        return max(0.0, min(1.0, float(value)))
+    except (TypeError, ValueError):
+        return default
+
+
 def today_so_far():
     rows = db.episodes_for_day(db.get_day())
     return "\n".join(f"- [{r['kind']}] {r['content']}" for r in rows[-30:]) or "(nothing yet)"
@@ -31,18 +38,20 @@ def main():
             continue
         history.append({"role": "user", "content": user})
         system = identity.system_prompt(f"What has happened today:\n{today_so_far()}\n\n{RULES}")
-        out = llm.ask_json(system, history[-20:])
-        history.append({"role": "assistant", "content": out["say"]})
-        print(f"{me}: {out['say']}")
-        if out.get("think"):
-            print(f"   (thinks: {out['think']})")
+        out = llm.ask_json(system, history[-20:], required=["say"], fallback="say")
+        say = str(out["say"]).strip() or "..."
+        history.append({"role": "assistant", "content": say})
+        print(f"{me}: {say}")
+        think = out.get("think") if isinstance(out.get("think"), str) else ""
+        if think:
+            print(f"   (thinks: {think})")
         db.add_episode(
             "chat",
-            f"You said: {user} | I said: {out['say']}",
+            f"You said: {user} | I said: {say}",
             who="you",
-            importance=float(out.get("importance", 0.5)),
+            importance=_num(out.get("importance"), 0.5),
         )
-        db.add_thought(out.get("think"), trigger="conversation")
+        db.add_thought(think, trigger="conversation")
         meters.apply("chat_close_friend", 0.1)  # each exchange is a few minutes of chatting
         emotions.decay(0.1)
         felt = emotions.react(out.get("feelings"), cause=f"talking with you: {user[:80]}")
