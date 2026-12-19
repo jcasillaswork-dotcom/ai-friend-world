@@ -3,11 +3,13 @@ and propose (never apply) identity changes.
 
 Run by hand:      python -m engine.sleep
 Then next day:    python -m engine.sleep --next-day
+Dreams:           on when DREAMS=on in .env, or force with --dream / --no-dream
 """
 import argparse
+import os
 import re
 import subprocess
-from engine import config, db, identity, llm
+from engine import config, db, dream, identity, llm
 
 JOURNAL = config.ENTITY_DIR / "journal"
 PROPOSALS = config.ENTITY_DIR / "identity_proposals.md"
@@ -25,8 +27,7 @@ Reflect on the day in your own voice. Reply with only a JSON object:
     {{"section": "one of: {sections}",
       "change": "the full new text you want for that section",
       "reason": "why, in one sentence"}}
-  ],
-  "dream": "optional: a strange short piece that mixes up today's memories, or an empty string"
+  ]
 }}
 Only propose identity changes if something really shifted today. An empty list [] is normal."""
 
@@ -66,8 +67,6 @@ def reflect(day):
     # 1. Journal
     JOURNAL.mkdir(parents=True, exist_ok=True)
     text = f"# Day {day}\n\n{str(out.get('journal', '')).strip()}\n"
-    if str(out.get("dream", "")).strip():
-        text += f"\n## Dream\n\n{str(out['dream']).strip()}\n"
     path = JOURNAL / f"day-{day:04d}.md"
     path.write_text(text)
     print(f"Journal written: {path.relative_to(config.ROOT)}")
@@ -171,15 +170,20 @@ def weekly(day):
 
 def commit(day):
     git = ["git", "-C", str(config.ROOT)]
-    subprocess.run(git + ["add", str(JOURNAL), str(PROPOSALS)], capture_output=True)
+    paths = [str(p) for p in (JOURNAL, PROPOSALS) if p.exists()]
+    subprocess.run(git + ["add", *paths], capture_output=True)
     subprocess.run(git + ["commit", "-q", "-m", f"Day {day} sleep"], capture_output=True)
 
 
-def main(next_day=False):
+def main(next_day=False, dreams=None):
     db.init()
     day = db.get_day()
+    if dreams is None:
+        dreams = os.getenv("DREAMS", "on").lower() in ("on", "1", "yes", "true")
     print(f"{identity.name()} is going to sleep. World day {day}.\n")
     reflect(day)
+    if dreams:
+        dream.dream(day)
     fade(day)
     weekly(day)
     db.add_episode("sleep", f"I went to sleep at the end of day {day}.", importance=0.2)
@@ -192,4 +196,7 @@ def main(next_day=False):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--next-day", action="store_true", help="move to the next world day after sleeping")
-    main(ap.parse_args().next_day)
+    ap.add_argument("--dream", dest="dreams", action="store_true", default=None, help="dream tonight")
+    ap.add_argument("--no-dream", dest="dreams", action="store_false", help="no dream tonight")
+    args = ap.parse_args()
+    main(args.next_day, args.dreams)
