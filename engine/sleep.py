@@ -9,7 +9,7 @@ import argparse
 import os
 import re
 import subprocess
-from engine import config, db, dream, identity, llm
+from engine import config, db, dream, identity, llm, meters
 
 JOURNAL = config.ENTITY_DIR / "journal"
 PROPOSALS = config.ENTITY_DIR / "identity_proposals.md"
@@ -187,7 +187,10 @@ def main(next_day=False, dreams=None):
     fade(day)
     weekly(day)
     db.add_episode("sleep", f"I went to sleep at the end of day {day}.", importance=0.2)
+    print(f"Before sleep: {meters.describe()}")
     commit(day)
+    meters.sleep()
+    print(f"After sleep: {meters.describe()}")
     if next_day:
         db.set_day(day + 1)
         print(f"\nIt is now world day {day + 1}.")

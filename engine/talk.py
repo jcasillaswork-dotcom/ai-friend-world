@@ -1,5 +1,5 @@
 """Talk to the entity in the terminal. Every turn is logged as memory."""
-from engine import db, identity, llm
+from engine import db, identity, llm, meters
 
 RULES = """Right now you are off the clock, in your personal time, talking with the person who built you.
 
@@ -41,6 +41,7 @@ def main():
             importance=float(out.get("importance", 0.5)),
         )
         db.add_thought(out.get("think"), trigger="conversation")
+        meters.apply("chat_close_friend", 0.1)  # each exchange is a few minutes of chatting
 
 
 if __name__ == "__main__":
