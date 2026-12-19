@@ -1,8 +1,27 @@
 """The only place that talks to the model. Swap PROVIDER in .env to change minds."""
 import datetime
+import http.client
 import json
+import socket
+import time
+import urllib.error
 import urllib.request
 from engine import config, db
+
+RETRY_WAITS = [5, 15, 30, 60, 120, 300]   # seconds between attempts (about 9 minutes in total)
+NETWORK_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError, socket.timeout)
+
+
+class ModelUnavailable(RuntimeError):
+    """The model didn't answer after all retries."""
+
+
+def ollama_alive():
+    try:
+        with urllib.request.urlopen(f"{config.OLLAMA_URL}/api/tags", timeout=5) as r:
+            return r.status == 200
+    except Exception:
+        return False
 
 
 def _ollama(system, messages, model, max_tokens, want_json, temperature=None):
@@ -16,13 +35,31 @@ def _ollama(system, messages, model, max_tokens, want_json, temperature=None):
         body["options"]["temperature"] = temperature
     if want_json:
         body["format"] = "json"  # Ollama guarantees valid JSON
-    req = urllib.request.Request(
-        f"{config.OLLAMA_URL}/api/chat",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
+    data = json.dumps(body).encode()
+    last = None
+    for attempt, wait in enumerate([0] + RETRY_WAITS):
+        if wait:
+            print(f"   [model] Ollama didn't answer ({last}). Waiting {wait}s, then retry {attempt}/{len(RETRY_WAITS)}...")
+            time.sleep(wait)
+            if not ollama_alive():
+                last = "Ollama is not running or still restarting"
+                continue
+        req = urllib.request.Request(
+            f"{config.OLLAMA_URL}/api/chat", data=data, headers={"Content-Type": "application/json"}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=600) as resp:
+                return json.loads(resp.read())["message"]["content"]
+        except urllib.error.HTTPError as e:
+            if e.code < 500:
+                raise  # e.g. model not found: retrying won't help
+            last = f"HTTP {e.code}"
+        except NETWORK_ERRORS as e:
+            last = type(e).__name__
+    raise ModelUnavailable(
+        f"Ollama didn't answer after {len(RETRY_WAITS)} retries ({last}). "
+        "Check it with: systemctl status ollama"
     )
-    with urllib.request.urlopen(req, timeout=600) as resp:
-        return json.loads(resp.read())["message"]["content"]
 
 
 def _anthropic(system, messages, model, max_tokens, want_json, temperature=None):

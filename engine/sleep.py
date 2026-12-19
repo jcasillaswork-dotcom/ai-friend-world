@@ -53,6 +53,10 @@ def _ids(values, allowed):
 
 
 def reflect(day):
+    done = JOURNAL / f"day-{day:04d}.md"
+    if done.exists() and len(done.read_text().split()) > 10:
+        print(f"Journal for day {day} already written; not reflecting twice.")
+        return None
     episodes = db.episodes_for_day(day)
     thoughts = db.thoughts_for_day(day)
     if not episodes:
@@ -185,30 +189,68 @@ def commit(day):
     subprocess.run(git + ["commit", "-q", "-m", f"Day {day} sleep"], capture_output=True)
 
 
+_model_down = False
+
+
+def _stage(day, name, fn, *args, essential=False, uses_model=True):
+    """Runs one step of the night once. If it already finished for this day (because
+    sleep is being re-run after a crash), it's skipped. If an optional step fails,
+    sleep goes on without it. If the model is down during an essential step, sleep
+    stops so the clock can try again later; steps already done won't repeat."""
+    global _model_down
+    key = f"slept:{day}:{name}"
+    with db.conn() as c:
+        if c.execute("SELECT 1 FROM world WHERE key=?", (key,)).fetchone():
+            print(f"({name}: already done for day {day})")
+            return
+    if uses_model and _model_down and not essential:
+        print(f"!! {name} skipped tonight: the model isn't answering")
+    else:
+        try:
+            fn(*args)
+        except llm.ModelUnavailable as e:
+            if essential:
+                raise
+            _model_down = True
+            print(f"!! {name} skipped tonight: {e}")
+        except Exception as e:  # noqa: BLE001 - a bad night shouldn't stop the world
+            print(f"!! {name} skipped tonight: {type(e).__name__}: {e}")
+            db.add_episode("sleep", f"Something in my {name} didn't work tonight.", importance=0.2)
+    with db.conn() as c:
+        c.execute("INSERT OR REPLACE INTO world(key, value) VALUES (?, '1')", (key,))
+
+
+def _rest(day):
+    db.add_episode("sleep", f"I went to sleep at the end of day {day}.", importance=0.2)
+    print(f"Before sleep: {meters.describe()}")
+    meters.sleep()
+    emotions.decay(8)  # a night's sleep: strong feelings soften, faint ones fade
+    curiosity.decay(day)     # interests it ignored today fade a little
+    curiosity.snapshot(day)  # logs/interests.csv, for comparing weeks
+    print(f"After sleep: {meters.describe()}")
+
+
 def main(next_day=False, dreams=None):
     db.init()
     day = db.get_day()
     if dreams is None:
         dreams = os.getenv("DREAMS", "on").lower() in ("on", "1", "yes", "true")
     print(f"{identity.name()} is going to sleep. World day {day}.\n")
-    reflect(day)
+    global _model_down
+    _model_down = False
+    _stage(day, "reflection", reflect, day, essential=True)
     if dreams:
-        dream.dream(day)
-    fade(day)
-    weekly(day)
-    knowledge.compress()  # long notes get rewritten shorter; git keeps the old version
-    db.add_episode("sleep", f"I went to sleep at the end of day {day}.", importance=0.2)
-    print(f"Before sleep: {meters.describe()}")
-    commit(day)
-    meters.sleep()
-    emotions.decay(8)  # a night's sleep: strong feelings soften, faint ones fade
-    curiosity.decay(day)     # interests it ignored today fade a little
-    curiosity.snapshot(day)  # logs/interests.csv, for comparing weeks
-    print(f"After sleep: {meters.describe()}")
+        _stage(day, "dream", dream.dream, day)
+    _stage(day, "fading", fade, day)
+    _stage(day, "weekly reflection", weekly, day)
+    _stage(day, "note shortening", knowledge.compress)
+    _stage(day, "rest", _rest, day, uses_model=False)
+    _stage(day, "commit", commit, day, uses_model=False)
     if next_day:
         db.set_day(day + 1)
-        with db.conn() as c:  # a new day starts at 06:00
+        with db.conn() as c:  # a new day starts at 06:00; old night markers can go
             c.execute("INSERT OR REPLACE INTO world(key, value) VALUES ('minute', '360')")
+            c.execute("DELETE FROM world WHERE key LIKE 'slept:%' AND key NOT LIKE ?", (f"slept:{day}:%",))
         print(f"\nIt is now world day {day + 1}.")
 
 

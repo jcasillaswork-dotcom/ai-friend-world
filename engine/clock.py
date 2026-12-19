@@ -33,6 +33,7 @@ SCHEDULE = [  # (world minute, block name), in order
     (PERSONAL, "personal"),
     (SLEEP, "sleep"),
 ]
+RETRY_BLOCK_AFTER = 120    # seconds to wait before retrying a block that failed
 SESSIONS_PER_EVENING = 2   # curiosity sessions (each is one slow model call on a CPU)
 
 
@@ -139,6 +140,7 @@ def run(speed, days):
             day, minute = db.get_day(), get_minute()
 
             # run any block that starts now and hasn't run yet today
+            failed = False
             for at, name in SCHEDULE:
                 key = f"done:{day}:{at}:{name}"
                 if minute < at or _get(key, "") == "1":
@@ -147,12 +149,19 @@ def run(speed, days):
                     _set(key, "1")
                     continue  # long past (e.g. started mid-day); don't run it late
                 log(f"-> {name}")
-                BLOCKS[name]()
+                try:
+                    BLOCKS[name]()
+                except Exception as e:  # noqa: BLE001 - keep the world alive; retry this block
+                    log(f"!! {name} failed: {type(e).__name__}: {e}. Retrying in {RETRY_BLOCK_AFTER}s "
+                        "(Ctrl+C to stop; time is frozen meanwhile)")
+                    time.sleep(RETRY_BLOCK_AFTER)
+                    failed = True
+                    break
                 _set(key, "1")  # only marked done once it finished (Ctrl+C mid-block reruns it)
                 if db.get_day() != day:  # slept into a new day
                     break
-            if db.get_day() != day:
-                continue
+            if failed or db.get_day() != day:
+                continue  # retry the failed block without moving time, or start the new day
 
             # advance one world hour (to the next block if that's sooner)
             nxt = min([at for at, _ in SCHEDULE if at > minute] + [minute + 60])
