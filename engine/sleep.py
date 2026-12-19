@@ -9,7 +9,7 @@ import argparse
 import os
 import re
 import subprocess
-from engine import config, db, dream, emotions, identity, llm, meters
+from engine import config, curiosity, db, dream, emotions, identity, llm, meters
 
 JOURNAL = config.ENTITY_DIR / "journal"
 PROPOSALS = config.ENTITY_DIR / "identity_proposals.md"
@@ -180,7 +180,7 @@ def weekly(day):
 
 def commit(day):
     git = ["git", "-C", str(config.ROOT)]
-    paths = [str(p) for p in (JOURNAL, PROPOSALS) if p.exists()]
+    paths = [str(p) for p in (JOURNAL, PROPOSALS, curiosity.KNOWLEDGE) if p.exists()]
     subprocess.run(git + ["add", *paths], capture_output=True)
     subprocess.run(git + ["commit", "-q", "-m", f"Day {day} sleep"], capture_output=True)
 
@@ -201,6 +201,8 @@ def main(next_day=False, dreams=None):
     commit(day)
     meters.sleep()
     emotions.decay(8)  # a night's sleep: strong feelings soften, faint ones fade
+    curiosity.decay(day)     # interests it ignored today fade a little
+    curiosity.snapshot(day)  # logs/interests.csv, for comparing weeks
     print(f"After sleep: {meters.describe()}")
     if next_day:
         db.set_day(day + 1)
