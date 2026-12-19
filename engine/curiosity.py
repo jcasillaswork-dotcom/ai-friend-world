@@ -284,6 +284,8 @@ if __name__ == "__main__":
         decay()
     elif args:
         print(__doc__)
-        sys.exit(1)
+        sys.exit(0 if args[0] in ("help", "-h", "--help") else 1)
     print()
     show()
+    if not args:
+        print("\nCommands: explore [topic] | session [n] | add <topic> | help")

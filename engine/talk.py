@@ -1,5 +1,5 @@
 """Talk to the entity in the terminal. Every turn is logged as memory."""
-from engine import db, emotions, identity, llm, meters
+from engine import db, emotions, identity, knowledge, llm, meters
 
 RULES = """Right now you are off the clock, in your personal time, talking with the person who built you.
 
@@ -37,7 +37,10 @@ def main():
         if not user:
             continue
         history.append({"role": "user", "content": user})
-        system = identity.system_prompt(f"What has happened today:\n{today_so_far()}\n\n{RULES}")
+        recalled = knowledge.recall_block(user)
+        system = identity.system_prompt(
+            f"What has happened today:\n{today_so_far()}\n\n{recalled}\n\n{RULES}"
+        )
         out = llm.ask_json(system, history[-20:], required=["say"], fallback="say")
         say = str(out["say"]).strip() or "..."
         history.append({"role": "assistant", "content": say})
