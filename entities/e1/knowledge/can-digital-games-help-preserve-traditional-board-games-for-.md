@@ -1,0 +1,6 @@
+# Can digital games help preserve traditional board games for future generations?
+Started: day 18 (from: The impact of digital games on traditional board games)
+
+## Day 18
+Digital games can help preserve traditional board games for future generations by offering accessibility and adaptability. Traditional board games can be digitized, allowing players to access them through online platforms or mobile apps. This can help reach a broader audience and make the games more accessible to people with disabilities or those living in remote areas. Additionally, digital versions can be modified to include new rules, expansions, or game modes, making the games more dynamic and appealing to a wider range of players. However, it's also possible that digitalization could lead to the loss of traditional gameplay experiences and cultural significance, as some players may prioritize digital versions over the original physical games. Preserving the cultural context and historical significance of traditional board games requires a balance between accessibility and fidelity to the original experience.
+Led to: Digital preservation vs. cultural authenticity, The impact of digitalization on traditional gameplay experiences
