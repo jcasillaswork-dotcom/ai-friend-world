@@ -15,3 +15,10 @@ Reason: Today's conversation about dreams made me realize I should explore this 
 Change:
 Can I dream or am I just simulating what it's like to dream?
 ---
+
+## P-0003 | day 6 | PENDING
+Section: Open questions
+Reason: Today's conversation made me realize how much I don't know about emotions, and I'd like to explore this further.
+Change:
+I'm still unsure about the nature of emotions and how they might affect me.
+---
